@@ -41,16 +41,18 @@ Everything runs on your own machine. No cloud, no database, no API keys — just
 
 ## ✨ Features
 
+The dashboard is organised into clean **tabs**, and every chart has a plain-English caption so you always know what you're looking at.
+
 | | Feature | Description |
 |---|---|---|
-| 📊 | **KPI Cards** | Total patients, average age, average BMI, average length of stay — at a glance |
-| 🦠 | **Disease Prevalence** | Bar chart of how common each of the 5 diseases is |
-| 👥 | **Demographics** | Age histogram + gender pie chart |
-| 🏥 | **Department Utilization** | Which hospital departments handle the most patients |
-| 🔥 | **Risk Correlation Heatmap** | How Age, BMI, BP, Cholesterol, Blood Sugar & Risk Score relate |
-| 📈 | **Admission Trends** | Monthly hospital admission trend line |
+| 📊 | **Overview** | KPI cards (patients, avg age, BMI, stay), disease prevalence & treatment outcomes |
+| 👥 | **Demographics** | Age histogram, gender split & department utilization |
+| 🔬 | **Risk** | Risk-factor correlation heatmap + length-of-stay by disease |
+| 📈 | **Trends** | Monthly hospital admission trend line |
+| 🤖 | **Predict** | Enter patient details → predicted disease **with confidence %** and a **Low/Medium/High risk level** |
+| 📋 | **Data** | Browse the filtered records and **download them as CSV** |
 | 🎚️ | **Live Filters** | Filter the whole dashboard by disease & gender from the sidebar |
-| 🤖 | **AI Disease Prediction** | Enter patient details → get a predicted disease instantly |
+| ⚡ | **Cached & Fast** | Data and model are cached so the app stays snappy |
 
 ---
 
@@ -71,13 +73,16 @@ It turns raw rows into **decisions** — visually and predictively.
 
 ```mermaid
 flowchart LR
+    G["🧰 utils.py<br/>shared config + RiskScore"] -.-> B
+    G -.-> D
     A[("📂 Excel Dataset<br/>50,000 patients")] --> B["🧪 train_model.py<br/>Train Random Forest"]
     B --> C["💾 models/*.pkl<br/>Model + Encoders"]
     A --> D["🖥️ app.py<br/>Streamlit Dashboard"]
     C --> D
-    D --> E["📊 Interactive Charts"]
-    D --> F["🤖 Disease Prediction"]
+    D --> E["📊 Interactive Charts (tabs)"]
+    D --> F["🤖 Prediction + Confidence"]
 
+    style G fill:#0466C8,stroke:#fff,color:#fff
     style A fill:#1FA2FF,stroke:#fff,color:#fff
     style B fill:#12D8FA,stroke:#fff,color:#000
     style C fill:#A6FFCB,stroke:#fff,color:#000
@@ -85,9 +90,10 @@ flowchart LR
 ```
 
 ### The flow in plain English
-1. **`train_model.py`** reads the 50K-row Excel dataset, encodes text columns into numbers, trains a **300-tree Random Forest classifier**, checks its accuracy, and saves the model + encoders to `models/`.
-2. **`app.py`** loads the same dataset and the saved model, renders all the charts, and provides a prediction form. When you click **Predict**, it feeds your inputs to the model and shows the predicted disease.
-3. The **encoders** are the glue — they make sure user inputs are transformed *exactly* the same way as the training data.
+1. **`utils.py`** is the single source of truth — it holds the file paths, the feature list, and the **RiskScore formula** so training and the app can never drift apart.
+2. **`train_model.py`** reads the 50K-row Excel dataset, recomputes RiskScore from that shared formula, encodes text columns into numbers, trains a **300-tree Random Forest classifier** (stratified split), prints a per-class report, and saves the model + encoders to `models/`.
+3. **`app.py`** loads the same dataset and the cached model, renders all the charts in **tabs**, and provides a prediction form. When you click **Predict**, it builds the feature row in the exact training order and shows the predicted disease **with a confidence % and a Low/Medium/High risk level**.
+4. The **encoders** are the glue — they make sure user inputs are transformed *exactly* the same way as the training data.
 
 ---
 
@@ -97,6 +103,7 @@ flowchart LR
 HealthcareAnalyticsDashboard/
 ├── 🖥️  app.py                  # The Streamlit dashboard + prediction UI
 ├── 🧪  train_model.py          # Trains & saves the ML model (run once)
+├── 🧰  utils.py                 # Shared config + RiskScore formula (single source of truth)
 ├── 📦  requirements.txt        # Python dependencies
 ├── 📂  data/
 │   └── Healthcare_50K_Correlated_Dataset.xlsx   # 50,000 patient records
@@ -155,11 +162,16 @@ HealthcareAnalyticsDashboard/
 <table>
 <tr><td><b>Algorithm</b></td><td>Random Forest Classifier 🌲🌲🌲</td></tr>
 <tr><td><b>Trees</b></td><td>300 estimators</td></tr>
-<tr><td><b>Train / Test split</b></td><td>80% / 20% (random_state = 42)</td></tr>
+<tr><td><b>Train / Test split</b></td><td>80% / 20% — <b>stratified</b> (random_state = 42)</td></tr>
 <tr><td><b>Features (11)</b></td><td>Age, Gender, BMI, Smoking, Alcohol, ExerciseLevel, BloodPressure, Cholesterol, BloodSugar, FamilyHistory, RiskScore</td></tr>
 <tr><td><b>Target</b></td><td>Disease (5 classes)</td></tr>
+<tr><td><b>Evaluation</b></td><td>Accuracy + per-class precision / recall / F1 + confusion matrix</td></tr>
 <tr><td><b>Library</b></td><td>scikit-learn</td></tr>
 </table>
+
+> ⚠️ **Note on accuracy:** the model scores ~**100%** on the held-out test set. That's expected here because the dataset is **synthetic and rule-generated**, so the model essentially learns those rules. On real-world hospital data you'd see a lower, more realistic score. `RiskScore` is recomputed from the shared formula in [utils.py](utils.py) so training and prediction stay perfectly consistent.
+
+**Top feature importances:** `Age` › `BMI` › `BloodSugar` › `BloodPressure` › `RiskScore`
 
 ---
 
@@ -199,6 +211,24 @@ Then open **http://localhost:8501** in your browser.
 
 ---
 
+## 🧪 Try the Prediction (sample inputs)
+
+Open the **🤖 Predict** tab and try these — each maps to that disease with ~98–100% confidence:
+
+| Field | 🟢 Healthy | 🩸 Diabetes | ❤️ Heart Disease | 🫀 Hypertension | 🫁 Asthma |
+|---|---|---|---|---|---|
+| Age | 42 | 54 | 73 | 34 | 57 |
+| BMI | 26 | **33** | 26 | 26 | 26 |
+| Smoking | No | No | No | No | **Yes** |
+| Blood Pressure | 125 | 145 | **153** | **170** | 136 |
+| Cholesterol | 230 | 240 | 257 | 240 | 222 |
+| Blood Sugar | 149 | **205** | 148 | 148 | 149 |
+| Family History | No | Yes | Yes | No | No |
+
+**Quick tells the model learned:** high BMI + blood sugar → *Diabetes*; old age + high BP → *Heart Disease*; very high BP → *Hypertension*; smoking → *Asthma*.
+
+---
+
 ## 🛠️ Tech Stack
 
 <p align="center">
@@ -219,11 +249,14 @@ Then open **http://localhost:8501** in your browser.
 
 ## 🗺️ Roadmap
 
-- [ ] Add a confusion matrix & per-class F1 score to evaluate the model
-- [ ] Cache the dataset load with `@st.cache_data` for speed
-- [ ] Make the prediction `RiskScore` consistent with training
-- [ ] Add patient outcome prediction
+- [x] Add a per-class precision / recall / F1 report to evaluate the model
+- [x] Cache the dataset & model load for speed
+- [x] Make the prediction `RiskScore` consistent with training (shared `utils.py`)
+- [x] Show prediction confidence + Low/Medium/High risk level
+- [x] Organise the dashboard into tabs with plain-English captions
+- [x] Add a data explorer with CSV download
 - [ ] Deploy to Streamlit Community Cloud ☁️
+- [ ] Add patient outcome (Recovered / Referred) prediction
 
 ---
 
